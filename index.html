@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <title>Minesweeper</title>
+        <link rel="shortcut icon" href="./icon.ico">
+        <style>
+
+        </style>
+    </head>
+    <body>
+        <h1>Minesweeper</h1>
+        <form action="game.html" method="GET">
+            <fieldset>
+                <legend>게임 설정</legend>
+                <label>보드 크기: <input type="number" name="rows" required min="1" max="100">X<input type="number" name="cols" required min="1" max="100"></label>
+                <br>
+                <label>지뢰: <input type="number" name="mines" required></label>
+                <br>
+                <button type="submit">시작</button>
+            </fieldset>
+        </form>
+    </body>
+</html>

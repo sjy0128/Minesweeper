@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8">
+        <title>Minesweeper</title>
+        <link rel="shortcut icon" href="./icon.ico">
+        <style>
+            * {
+                width: 100%;
+                margin: 0;
+                text-align: center;
+            }
+            body {
+                overflow: hidden;
+                width: 100vw;
+                height: 100vh;
+                background-color: white;
+            }
+            #container {
+                width: 100%;
+                height: 100%;
+                box-sizing: border-box;
+            }
+            #game-board {
+                display: flex;
+                width: 100%;
+                height: 100%;
+                align-items: center;
+                justify-content: center;
+            }
+            #tile-table {
+                display: inline-block;
+                width: auto;
+                height: auto;
+                border: 1px solid black;
+                box-sizing: border-box;
+                font-size: 0;
+            }
+            .tile-row {
+                display: inline-block;
+                height: auto;
+            }
+            .tile {
+                display: inline-block;
+                background-size: contain;
+                font-weight: bold;
+                cursor: crosshair;
+            }
+            .tile:hover {
+                filter: brightness(0.75);
+            }
+
+            #result {
+                display: flex;
+                position: fixed;
+                width: 100%;
+                height: 100%;
+                top: 0;
+                left: 0;
+                justify-content: center;
+                align-items: center;
+                flex-direction: column;
+                gap: 2em;
+                color: white;
+                background-color: rgba(50, 50, 50, 0.75);
+                display: none;
+            }
+
+            #result h2 {
+                font-size: 3em;
+            }
+
+            #result div {
+                font-size: 1.25em;
+            }
+
+            a {
+                display: inline-block;
+                width: auto;
+                font-size: 0.9em;
+                padding-block: 2.5px;
+                padding-inline: 6px;
+                border: 1.2px solid grey;
+                border-radius: 3px;
+                background-color: buttonface;
+                text-decoration: none;
+                color: black;
+            }
+
+            a:hover {
+                background-color: #e6e6e6;
+            }
+
+            a:active {
+                background-color: #FEFEFE;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="game-board">
+            <div id="tile-table"></div>
+        </div>
+        <div id="result">
+            <span style="display: flex; width: auto; gap: 1em;">
+                <a href="index.html">메인</a>
+                <a href="javascript: location.reload()">다시 하기</a>
+            </span>
+        </div>
+        <script>
+            const tileTable = document.getElementById("tile-table");
+            const board = [];
+            const theme = "1";
+
+            let playing = 0;
+            let tileSizeRatio = 0.9;
+            const info = new URLSearchParams(window.location.search);
+            let [rows, cols, mines] = [info.get("rows"), info.get("cols"), info.get("mines")].map(Number);
+            let remain = rows * cols;
+
+            let startTime;
+
+            const resultDiv = document.getElementById("result");
+            
+            mines = Math.min(mines, remain);
+
+            document.addEventListener("contextmenu", (e) => {
+                e.preventDefault();
+            })
+
+            function random(a, b) {
+                return Math.floor(Math.random() * b) + a;
+            }
+
+            function getTileSize() {
+                const winWidth = window.innerWidth;
+                const winHeight = window.innerHeight;
+                return Math.min(winWidth / cols, winHeight / rows) * tileSizeRatio;
+            }
+
+            function initGame(_rows, _cols, mines) {
+                rows = _rows;
+                cols = _cols;
+                initBoard(mines);
+                playing = 1;
+                startTime = Date.now();
+            }
+
+            function initBoard(mines) {
+                for(let r = 0; r < rows; r++) {
+                    board[r] = [];
+                    for(let c = 0; c < cols; c++) board[r][c] = 0;
+                }
+                let cntMine = 0;
+                while(cntMine < mines) {
+                    const randRow = random(0, rows);
+                    const randCol = random(0, cols);
+                    if(board[randRow][randCol] == 0) {
+                        board[randRow][randCol] = -1;
+                        cntMine++;
+                    }
+                }
+                for(let r = 0; r < rows; r++) {
+                    for(let c = 0; c < cols; c++) {
+                        if(board[r][c] == 0) board[r][c] = cntMinesInBox(r, c);
+                    }
+                }
+                createBoard();
+            }
+
+            function createTile(r, c) {
+                const tile = document.createElement("div");
+                tile.setAttribute("class", "tile");
+                changeTileState(tile, "default");
+                tile.setAttribute("id", `tile-${r}-${c}`);
+                tile.setAttribute("is-mine", board[r][c] == -1);
+                tile.setAttribute("onclick", `removeTile(${r}, ${c})`);
+                tile.setAttribute("oncontextmenu", `flagTile(${r}, ${c})`);
+                return tile;
+            }
+
+            function changeTileSize() {
+                const size = getTileSize();
+                for(let r = 0; r < rows; r++) {
+                    for(let c = 0; c < cols; c++) {
+                        const tileStyle = getTile(r, c).style;
+                        tileStyle.width = tileStyle.height = size + "px";
+                    }
+                }
+            }
+
+            function createBoard() {
+                tileTable.innerHTML = "";
+                for(let r = 0; r < rows; r++) {
+                    const tileRow = document.createElement("div");
+                    tileRow.setAttribute("style", "tile-row");
+                    for(let c = 0; c < cols; c++) {
+                        tileRow.appendChild(createTile(r, c));
+                    }
+                    tileTable.appendChild(tileRow);
+                }
+                changeTileSize();
+            }
+
+            function getTileState(tile) {
+                return tile.getAttribute("state");
+            }
+
+            function changeTileState(tile, state) {
+                tile.setAttribute("state", state);
+                tile.style.backgroundImage = matchImg(tile);
+            }
+
+            function matchImg(tile) {
+                const [, r, c] = tile.id.split("-");
+                let imgUrl = `url("./img/${theme}/`;
+                switch(getTileState(tile)) {
+                    case "removed":
+                        if(board[r][c] == -1) imgUrl += 'mine.png"), ' + imgUrl;
+                        if(board[r][c] >= 1) imgUrl += board[r][c] + '.png"), ' + imgUrl;
+                        imgUrl += "blank.png";
+                        break;
+                    case "flagged":
+                        imgUrl += 'flag.png"), ' + imgUrl;
+                    default:
+                        imgUrl += "tile.png";
+                }
+                console.log(imgUrl + '")');
+                return imgUrl + '")';
+            }
+
+            function getTile(r, c) {
+                return document.getElementById(`tile-${r}-${c}`);
+            }
+
+            function getTileIndex(tile) {
+                return tile.id.split("-")[1, 2];
+            }
+
+            function checkIdx(r, c) {
+                return r >= 0 && r < rows && c >= 0 && c < cols;
+            }
+
+            function cntMinesInBox(r, c) {
+                return boxFunc(r, c, (_r, _c) => board[_r][_c] == -1);
+            }
+
+            function cntFlagsInBox(r, c) {
+                return boxFunc(r, c, (_r, _c) => getTileState(getTile(_r, _c)) == "flagged");
+            }
+
+            function boxFunc(r, c, func) {
+                let cnt = 0;
+                for(let i = r-1; i <= r+1; i++) {
+                    for(let j = c-1; j <= c+1; j++) {
+                        if(checkIdx(i, j)) cnt += func(i, j);
+                    }
+                }
+                return cnt;
+            }
+
+            function allTileFunc(func) {
+                let cnt = 0;
+                for(let r = 0; r < rows; r++) {
+                    for(let c = 0; c < cols; c++) cnt += func(getTile(r, c));
+                }
+                return cnt;
+            }
+
+            function clickNum(r, c) {
+                if(board[r][c] >= 1 && cntFlagsInBox(r, c) == board[r][c]) boxFunc(r, c, (_r, _c) => removeTile(_r, _c));
+            }
+
+            function removeTile(r, c) {
+                const tile = getTile(r, c);
+                if(getTileState(tile) != "default") return;
+                changeTileState(tile, "removed");
+                tile.removeAttribute("oncontextmenu");
+                tile.setAttribute("onclick", `clickNum(${r}, ${c})`);
+                console.log(`(${r}, ${c})칸이 삭제되었습니다.`);
+                if(board[r][c] == 0) boxFunc(r, c, (_r, _c) => removeTile(_r, _c));
+                if(board[r][c] == -1) gameover();
+                else if(--remain == mines) win();
+            }
+
+            function flagTile(r, c) {
+                const tile = getTile(r, c);
+                if(getTileState(tile) == "default") {
+                    changeTileState(tile, "flagged");
+                    console.log(`(${r}, ${c})칸에 깃발을 놓았습니다.`);
+                } else if(getTileState(tile) == "flagged") {
+                    changeTileState(tile ,"default");
+                    console.log(`(${r}, ${c})칸의 깃발을 회수했습니다.`);
+                }
+            }
+
+            function deactiveTile(tile) {
+                const [r, c] = getTileIndex(tile);
+                const isMine = board[r][c] == -1;
+                if(getTileState(tile) != "flagged") changeTileState(tile, "removed");
+                tile.removeAttribute("onclick");
+                tile.removeAttribute("oncontextmenu");
+            }
+
+            function end(endMessage) {
+                playing = 0;
+                let addHTML = '';
+                addHTML += `<h2> ${endMessage} </h2> <div>`;
+                addHTML += `<p> 보드 크기: ${rows} X ${cols} </p>`;
+                addHTML += `<p> 지뢰 개수: ${mines} </p>`;
+                addHTML += `<p> 시간: ${(Date.now() - startTime) / 1000}초 </p>`;
+                addHTML += '</div>';
+                resultDiv.innerHTML = addHTML + resultDiv.innerHTML;
+                resultDiv.style.display = "flex";
+            }
+
+            const gameover = () => {
+                allTileFunc(deactiveTile);
+                end("게임 오버");
+            }
+
+            const win = () => end("클리어");
+
+            window.addEventListener("resize", changeTileSize);
+
+            initGame(rows, cols, mines);
+        </script>
+    </body>
+</html>
